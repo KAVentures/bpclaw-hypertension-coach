@@ -1,0 +1,34 @@
+name: Isolated LRC14 exact run
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lrc14-exact-run.yml'
+
+jobs:
+  exact-search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - name: Fetch immutable exact source
+        run: |
+          curl -fsSL 'https://raw.githubusercontent.com/KAVentures/stable-set-flow-gadgets/0b5871b643bcb514c9c01f9703ee0459dc4192dd/research/lrc14/three_replacement_exact.cpp' -o three_replacement_exact.cpp
+          sha256sum three_replacement_exact.cpp
+      - name: Compile
+        run: g++ -O3 -std=c++20 -Wall -Wextra three_replacement_exact.cpp -o lrc14_three
+      - name: Run exhaustive shard
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p out
+          ./lrc14_three ${{ matrix.shard }} 8 out/result_${{ matrix.shard }}.json 2>&1 | tee out/log_${{ matrix.shard }}.txt
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lrc14-three-shard-${{ matrix.shard }}
+          path: out/
