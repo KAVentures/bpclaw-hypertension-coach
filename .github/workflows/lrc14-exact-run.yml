@@ -14,7 +14,62 @@ jobs:
         run: |
           curl -fsSL 'https://raw.githubusercontent.com/KAVentures/stable-set-flow-gadgets/0b5871b643bcb514c9c01f9703ee0459dc4192dd/research/lrc14/three_replacement_exact.cpp' -o three_replacement_exact.cpp
           shasum -a 256 three_replacement_exact.cpp
-      - name: Compile
+      - name: Build and run exact regression tests
+        run: |
+          cat > selftest.cpp <<'CPP'
+          #define main lrc_search_main
+          #include "three_replacement_exact.cpp"
+          #undef main
+          static bool good_at(const std::vector<int>& V, const Rat& t){
+              for(int v:V){
+                  long long r=(long long)((__int128)t.n*v%t.d);
+                  if(r<0) r+=t.d;
+                  if((__int128)14*std::min(r,t.d-r)<t.d) return false;
+              }
+              return true;
+          }
+          int main(){
+              using namespace std;
+              vector<int> one{1};
+              auto g1=good_set(one);
+              if(g1.size()!=1 || !(g1[0].a==Rat(1,14)) || !(g1[0].b==Rat(13,14))) return 11;
+
+              vector<int> tight;
+              for(int v=1;v<=13;v++) tight.push_back(v);
+              auto gt=good_set(tight);
+              vector<int> numerators{1,3,5,9,11,13};
+              if(gt.size()!=numerators.size()) return 12;
+              for(size_t i=0;i<gt.size();i++){
+                  Rat q(numerators[i],14);
+                  if(!(gt[i].a==q) || !(gt[i].b==q) || !good_at(tight,q)) return 13;
+              }
+
+              Iv badpoint{Rat(0),Rat(0)};
+              Iv boundary{Rat(1,196),Rat(1,196)};
+              if(!component_covered(badpoint,14)) return 14;
+              if(component_covered(boundary,14)) return 15;
+
+              for(int mask=1;mask<(1<<8);mask++){
+                  vector<int> V;
+                  for(int i=0;i<8;i++) if(mask>>i&1) V.push_back(i+1);
+                  auto g=good_set(V);
+                  Rat previous(0);
+                  for(const auto&I:g){
+                      if(I.b<I.a || !good_at(V,I.a) || !good_at(V,I.b)) return 16;
+                      if(previous<I.a){
+                          Rat mid=previous+(I.a-previous)*1;
+                          (void)mid;
+                      }
+                      previous=I.b;
+                  }
+              }
+              cout<<"SELFTEST PASS tight_singletons="<<gt.size()<<" subset_cases=255\n";
+              return 0;
+          }
+          CPP
+          clang++ -O2 -std=c++20 -Wall -Wextra selftest.cpp -o selftest
+          ./selftest
+      - name: Compile exhaustive search
         run: clang++ -O3 -std=c++20 -Wall -Wextra three_replacement_exact.cpp -o lrc14_three
       - name: Run all exhaustive shards
         shell: bash
