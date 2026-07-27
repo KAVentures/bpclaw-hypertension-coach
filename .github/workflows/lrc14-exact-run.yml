@@ -7,28 +7,41 @@ on:
 
 jobs:
   exact-search:
-    runs-on: ubuntu-latest
-    timeout-minutes: 330
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: macos-14
+    timeout-minutes: 360
     steps:
       - name: Fetch immutable exact source
         run: |
           curl -fsSL 'https://raw.githubusercontent.com/KAVentures/stable-set-flow-gadgets/0b5871b643bcb514c9c01f9703ee0459dc4192dd/research/lrc14/three_replacement_exact.cpp' -o three_replacement_exact.cpp
-          sha256sum three_replacement_exact.cpp
+          shasum -a 256 three_replacement_exact.cpp
       - name: Compile
-        run: g++ -O3 -std=c++20 -Wall -Wextra three_replacement_exact.cpp -o lrc14_three
-      - name: Run exhaustive shard
+        run: clang++ -O3 -std=c++20 -Wall -Wextra three_replacement_exact.cpp -o lrc14_three
+      - name: Run all exhaustive shards
         shell: bash
         run: |
-          set -o pipefail
           mkdir -p out
-          ./lrc14_three ${{ matrix.shard }} 8 out/result_${{ matrix.shard }}.json 2>&1 | tee out/log_${{ matrix.shard }}.txt
-      - name: Upload result
+          overall=0
+          for first in 0 4; do
+            pids=()
+            for offset in 0 1 2 3; do
+              s=$((first + offset))
+              (./lrc14_three "$s" 8 "out/result_${s}.json" >"out/log_${s}.txt" 2>&1) &
+              pids+=("$!")
+            done
+            for p in "${pids[@]}"; do
+              if ! wait "$p"; then overall=1; fi
+            done
+          done
+          for s in 0 1 2 3 4 5 6 7; do
+            echo "===== SHARD $s LOG ====="
+            cat "out/log_${s}.txt" || true
+            echo "===== SHARD $s RESULT ====="
+            cat "out/result_${s}.json" || true
+          done
+          exit "$overall"
+      - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lrc14-three-shard-${{ matrix.shard }}
+          name: lrc14-three-all-shards
           path: out/
